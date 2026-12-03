@@ -15,11 +15,7 @@ define i32 @shl_and_shl_dec(i32 %x) {
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[CTPOP]], 2
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[IF_TRUE:.*]], label %[[IF_FALSE:.*]]
 ; CHECK:       [[IF_TRUE]]:
-; CHECK-NEXT:    [[SHL1:%.*]] = shl i32 [[X]], 3
-; CHECK-NEXT:    [[SHL2:%.*]] = shl i32 [[X]], 2
-; CHECK-NEXT:    [[DEC:%.*]] = add i32 [[SHL2]], -1
-; CHECK-NEXT:    [[AND:%.*]] = and i32 [[SHL1]], [[DEC]]
-; CHECK-NEXT:    ret i32 [[AND]]
+; CHECK-NEXT:    ret i32 0
 ; CHECK:       [[IF_FALSE]]:
 ; CHECK-NEXT:    ret i32 0
 ;
@@ -49,11 +45,7 @@ define i32 @shl_and_shl_dec_inverted_cond(i32 %x) {
 ; CHECK:       [[IF_FALSE]]:
 ; CHECK-NEXT:    ret i32 0
 ; CHECK:       [[IF_TRUE]]:
-; CHECK-NEXT:    [[SHL1:%.*]] = shl i32 [[X]], 3
-; CHECK-NEXT:    [[SHL2:%.*]] = shl i32 [[X]], 2
-; CHECK-NEXT:    [[DEC:%.*]] = add i32 [[SHL2]], -1
-; CHECK-NEXT:    [[AND:%.*]] = and i32 [[SHL1]], [[DEC]]
-; CHECK-NEXT:    ret i32 [[AND]]
+; CHECK-NEXT:    ret i32 0
 ;
 entry:
   %ctpop = call i32 @llvm.ctpop.i32(i32 %x)
@@ -148,9 +140,7 @@ define i32 @dec_and_pow2_const(i32 %x) {
 ; CHECK:       [[IF_TRUE]]:
 ; CHECK-NEXT:    [[ULE:%.*]] = icmp ult i32 [[X]], 16
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[ULE]])
-; CHECK-NEXT:    [[DEC:%.*]] = add nuw nsw i32 [[X]], 31
-; CHECK-NEXT:    [[AND:%.*]] = and i32 [[DEC]], 16
-; CHECK-NEXT:    ret i32 [[AND]]
+; CHECK-NEXT:    ret i32 0
 ; CHECK:       [[IF_FALSE]]:
 ; CHECK-NEXT:    ret i32 0
 ;
@@ -212,9 +202,7 @@ define i32 @ctpop_shl_nuw(i32 %x, i32 %y) {
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[CTPOP]], 1
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[IF_TRUE:.*]], label %[[IF_FALSE:.*]]
 ; CHECK:       [[IF_TRUE]]:
-; CHECK-NEXT:    [[SHL:%.*]] = shl nuw i32 [[X]], [[Y]]
-; CHECK-NEXT:    [[RES:%.*]] = call range(i32 0, 33) i32 @llvm.ctpop.i32(i32 [[SHL]])
-; CHECK-NEXT:    ret i32 [[RES]]
+; CHECK-NEXT:    ret i32 1
 ; CHECK:       [[IF_FALSE]]:
 ; CHECK-NEXT:    ret i32 0
 ;
@@ -299,9 +287,8 @@ define i1 @icmp_low_bit_mask(i32 %x, i32 %p) {
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[CTPOP]], 2
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[IF_TRUE:.*]], label %[[IF_FALSE:.*]]
 ; CHECK:       [[IF_TRUE]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = sub i32 0, [[P]]
-; CHECK-NEXT:    [[TMP1:%.*]] = and i32 [[X]], [[TMP0]]
-; CHECK-NEXT:    [[RES:%.*]] = icmp eq i32 [[TMP1]], 0
+; CHECK-NEXT:    [[TMP0:%.*]] = add i32 [[P]], -1
+; CHECK-NEXT:    [[RES:%.*]] = icmp ule i32 [[X]], [[TMP0]]
 ; CHECK-NEXT:    ret i1 [[RES]]
 ; CHECK:       [[IF_FALSE]]:
 ; CHECK-NEXT:    ret i1 false
@@ -361,9 +348,8 @@ define i1 @icmp_inverted_low_bit_mask(i32 %x, i32 %p) {
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[CTPOP]], 2
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[IF_TRUE:.*]], label %[[IF_FALSE:.*]]
 ; CHECK:       [[IF_TRUE]]:
-; CHECK-NEXT:    [[NOTMASK:%.*]] = sub i32 0, [[P]]
-; CHECK-NEXT:    [[AND:%.*]] = and i32 [[X]], [[NOTMASK]]
-; CHECK-NEXT:    [[RES:%.*]] = icmp eq i32 [[AND]], 0
+; CHECK-NEXT:    [[TMP0:%.*]] = add i32 [[P]], -1
+; CHECK-NEXT:    [[RES:%.*]] = icmp ule i32 [[X]], [[TMP0]]
 ; CHECK-NEXT:    ret i1 [[RES]]
 ; CHECK:       [[IF_FALSE]]:
 ; CHECK-NEXT:    ret i1 false

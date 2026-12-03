@@ -127,7 +127,8 @@ define i32 @shl_nuw_pow2_and(i8 %x, i8 %y) {
 ; CHECK-NEXT:    [[Z1:%.*]] = zext i8 [[S1]] to i32
 ; CHECK-NEXT:    [[M1:%.*]] = add i32 [[Z1]], -1
 ; CHECK-NEXT:    call void @use(i32 [[M1]])
-; CHECK-NEXT:    ret i32 0
+; CHECK-NEXT:    [[A2:%.*]] = and i32 [[M1]], 256
+; CHECK-NEXT:    ret i32 [[A2]]
 ;
   %o = shl i8 1, %x
   %s1 = shl nuw i8 %o, %y
@@ -149,7 +150,8 @@ define i32 @shl_nuw_pow2_and_single(i8 %x, i8 %y) {
 ; CHECK-NEXT:    [[S:%.*]] = shl nuw i8 [[O]], [[Y:%.*]]
 ; CHECK-NEXT:    [[Z:%.*]] = zext i8 [[S]] to i32
 ; CHECK-NEXT:    [[M:%.*]] = add i32 [[Z]], -1
-; CHECK-NEXT:    ret i32 0
+; CHECK-NEXT:    [[A:%.*]] = and i32 [[M]], 256
+; CHECK-NEXT:    ret i32 [[A]]
 ;
   %o = shl i8 1, %x
   %s = shl nuw i8 %o, %y

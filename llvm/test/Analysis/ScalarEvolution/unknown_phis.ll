@@ -70,5 +70,208 @@ exit:
   ret void
 }
 
+define i32 @identical_binops_three_preds(i8 %a, i8 %b, i32 %sel) {
+; CHECK-LABEL: 'identical_binops_three_preds'
+; CHECK-NEXT:  Classifying expressions for: @identical_binops_three_preds
+; CHECK-NEXT:    %x = zext i8 %a to i32
+; CHECK-NEXT:    --> (zext i8 %a to i32) U: [0,256) S: [0,256)
+; CHECK-NEXT:    %y = zext i8 %b to i32
+; CHECK-NEXT:    --> (zext i8 %b to i32) U: [0,256) S: [0,256)
+; CHECK-NEXT:    %or.1 = or disjoint i32 %x, %y
+; CHECK-NEXT:    --> ((zext i8 %a to i32) + (zext i8 %b to i32)) U: [0,511) S: [0,511)
+; CHECK-NEXT:    %or.2 = or i32 %x, %y
+; CHECK-NEXT:    --> %or.2 U: [0,256) S: [0,256)
+; CHECK-NEXT:    %or.3 = or i32 %x, %y
+; CHECK-NEXT:    --> %or.3 U: [0,256) S: [0,256)
+; CHECK-NEXT:    %phi = phi i32 [ %or.1, %bb1 ], [ %or.2, %bb2 ], [ %or.3, %bb3 ]
+; CHECK-NEXT:    --> %phi U: [-256,256) S: [-256,256)
+; CHECK-NEXT:    %add = add i32 %phi, 1
+; CHECK-NEXT:    --> (1 + %phi)<nsw> U: [-255,257) S: [-255,257)
+; CHECK-NEXT:  Determining loop execution counts for: @identical_binops_three_preds
+;
+entry:
+  %x = zext i8 %a to i32
+  %y = zext i8 %b to i32
+  switch i32 %sel, label %bb1 [
+    i32 1, label %bb2
+    i32 2, label %bb3
+  ]
+
+bb1:
+  %or.1 = or disjoint i32 %x, %y
+  br label %merge
+
+bb2:
+  %or.2 = or i32 %x, %y
+  br label %merge
+
+bb3:
+  %or.3 = or i32 %x, %y
+  br label %merge
+
+merge:
+  %phi = phi i32 [ %or.1, %bb1 ], [ %or.2, %bb2 ], [ %or.3, %bb3 ]
+  %add = add i32 %phi, 1
+  ret i32 %add
+}
+
+define i32 @identical_binops_two_preds_not_select_like(i8 %a, i8 %b, i32 %sel) {
+; CHECK-LABEL: 'identical_binops_two_preds_not_select_like'
+; CHECK-NEXT:  Classifying expressions for: @identical_binops_two_preds_not_select_like
+; CHECK-NEXT:    %x = zext i8 %a to i32
+; CHECK-NEXT:    --> (zext i8 %a to i32) U: [0,256) S: [0,256)
+; CHECK-NEXT:    %y = zext i8 %b to i32
+; CHECK-NEXT:    --> (zext i8 %b to i32) U: [0,256) S: [0,256)
+; CHECK-NEXT:    %or.1 = or disjoint i32 %x, %y
+; CHECK-NEXT:    --> ((zext i8 %a to i32) + (zext i8 %b to i32)) U: [0,511) S: [0,511)
+; CHECK-NEXT:    %or.2 = or i32 %x, %y
+; CHECK-NEXT:    --> %or.2 U: [0,256) S: [0,256)
+; CHECK-NEXT:    %phi = phi i32 [ %or.1, %bb1 ], [ %or.2, %bb2 ]
+; CHECK-NEXT:    --> %phi U: [-256,256) S: [-256,256)
+; CHECK-NEXT:    %add = add i32 %phi, 1
+; CHECK-NEXT:    --> (1 + %phi)<nsw> U: [-255,257) S: [-255,257)
+; CHECK-NEXT:  Determining loop execution counts for: @identical_binops_two_preds_not_select_like
+;
+entry:
+  %x = zext i8 %a to i32
+  %y = zext i8 %b to i32
+  switch i32 %sel, label %exit [
+    i32 1, label %bb1
+    i32 2, label %bb2
+  ]
+
+bb1:
+  %or.1 = or disjoint i32 %x, %y
+  br label %merge
+
+bb2:
+  %or.2 = or i32 %x, %y
+  br label %merge
+
+merge:
+  %phi = phi i32 [ %or.1, %bb1 ], [ %or.2, %bb2 ]
+  %add = add i32 %phi, 1
+  ret i32 %add
+
+exit:
+  ret i32 0
+}
+
+; Same as above, with the phi in a loop.
+define void @identical_binops_in_loop(i8 %a, i8 %b, ptr %p, i32 %n) {
+; CHECK-LABEL: 'identical_binops_in_loop'
+; CHECK-NEXT:  Classifying expressions for: @identical_binops_in_loop
+; CHECK-NEXT:    %x = zext i8 %a to i32
+; CHECK-NEXT:    --> (zext i8 %a to i32) U: [0,256) S: [0,256)
+; CHECK-NEXT:    %y = zext i8 %b to i32
+; CHECK-NEXT:    --> (zext i8 %b to i32) U: [0,256) S: [0,256)
+; CHECK-NEXT:    %iv = phi i32 [ 0, %entry ], [ %iv.next, %latch ]
+; CHECK-NEXT:    --> {0,+,1}<nuw><nsw><%loop> U: [0,-2147483648) S: [0,-2147483648) Exits: (-1 + %n) LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %gep = getelementptr inbounds i32, ptr %p, i32 %iv
+; CHECK-NEXT:    --> {%p,+,4}<nuw><%loop> U: full-set S: full-set Exits: ((4 * (zext i32 (-1 + %n) to i64))<nuw><nsw> + %p)<u nuw> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %sel = load i32, ptr %gep, align 4
+; CHECK-NEXT:    --> %sel U: full-set S: full-set Exits: <<Unknown>> LoopDispositions: { %loop: Variant }
+; CHECK-NEXT:    %or.1 = or disjoint i32 %x, %y
+; CHECK-NEXT:    --> ((zext i8 %a to i32) + (zext i8 %b to i32)) U: [0,511) S: [0,511) Exits: ((zext i8 %a to i32) + (zext i8 %b to i32)) LoopDispositions: { %loop: Invariant }
+; CHECK-NEXT:    %or.2 = or i32 %x, %y
+; CHECK-NEXT:    --> %or.2 U: [0,256) S: [0,256) Exits: <<Unknown>> LoopDispositions: { %loop: Variant }
+; CHECK-NEXT:    %or.3 = or i32 %x, %y
+; CHECK-NEXT:    --> %or.3 U: [0,256) S: [0,256) Exits: <<Unknown>> LoopDispositions: { %loop: Variant }
+; CHECK-NEXT:    %phi = phi i32 [ %or.1, %bb1 ], [ %or.2, %bb2 ], [ %or.3, %bb3 ]
+; CHECK-NEXT:    --> %phi U: [-256,256) S: [-256,256) Exits: <<Unknown>> LoopDispositions: { %loop: Variant }
+; CHECK-NEXT:    %add = add i32 %phi, %iv
+; CHECK-NEXT:    --> ({0,+,1}<nuw><nsw><%loop> + %phi) U: [-256,-2147483393) S: [-256,-2147483393) Exits: <<Unknown>> LoopDispositions: { %loop: Variant }
+; CHECK-NEXT:    %iv.next = add nuw nsw i32 %iv, 1
+; CHECK-NEXT:    --> {1,+,1}<nuw><nsw><%loop> U: [1,-2147483648) S: [1,-2147483648) Exits: %n LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:  Determining loop execution counts for: @identical_binops_in_loop
+; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + %n)
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i32 -1
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + %n)
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
+;
+entry:
+  %x = zext i8 %a to i32
+  %y = zext i8 %b to i32
+  br label %loop
+
+loop:
+  %iv = phi i32 [ 0, %entry ], [ %iv.next, %latch ]
+  %gep = getelementptr inbounds i32, ptr %p, i32 %iv
+  %sel = load i32, ptr %gep
+  switch i32 %sel, label %bb1 [
+    i32 1, label %bb2
+    i32 2, label %bb3
+  ]
+
+bb1:
+  %or.1 = or disjoint i32 %x, %y
+  br label %latch
+
+bb2:
+  %or.2 = or i32 %x, %y
+  br label %latch
+
+bb3:
+  %or.3 = or i32 %x, %y
+  br label %latch
+
+latch:
+  %phi = phi i32 [ %or.1, %bb1 ], [ %or.2, %bb2 ], [ %or.3, %bb3 ]
+  %add = add i32 %phi, %iv
+  store i32 %add, ptr %gep
+  %iv.next = add nuw nsw i32 %iv, 1
+  %ec = icmp eq i32 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Negative test: the incoming values are not identical binary operators, and
+; do not dominate the phi.
+define i32 @different_binops_three_preds(i8 %a, i8 %b, i32 %sel) {
+; CHECK-LABEL: 'different_binops_three_preds'
+; CHECK-NEXT:  Classifying expressions for: @different_binops_three_preds
+; CHECK-NEXT:    %x = zext i8 %a to i32
+; CHECK-NEXT:    --> (zext i8 %a to i32) U: [0,256) S: [0,256)
+; CHECK-NEXT:    %y = zext i8 %b to i32
+; CHECK-NEXT:    --> (zext i8 %b to i32) U: [0,256) S: [0,256)
+; CHECK-NEXT:    %or.1 = or disjoint i32 %x, %y
+; CHECK-NEXT:    --> ((zext i8 %a to i32) + (zext i8 %b to i32)) U: [0,511) S: [0,511)
+; CHECK-NEXT:    %or.2 = or i32 %x, %y
+; CHECK-NEXT:    --> %or.2 U: [0,256) S: [0,256)
+; CHECK-NEXT:    %and.3 = and i32 %x, %y
+; CHECK-NEXT:    --> %and.3 U: [0,256) S: [0,256)
+; CHECK-NEXT:    %phi = phi i32 [ %or.1, %bb1 ], [ %or.2, %bb2 ], [ %and.3, %bb3 ]
+; CHECK-NEXT:    --> %phi U: [-256,256) S: [-256,256)
+; CHECK-NEXT:    %add = add i32 %phi, 1
+; CHECK-NEXT:    --> (1 + %phi)<nsw> U: [-255,257) S: [-255,257)
+; CHECK-NEXT:  Determining loop execution counts for: @different_binops_three_preds
+;
+entry:
+  %x = zext i8 %a to i32
+  %y = zext i8 %b to i32
+  switch i32 %sel, label %bb1 [
+    i32 1, label %bb2
+    i32 2, label %bb3
+  ]
+
+bb1:
+  %or.1 = or disjoint i32 %x, %y
+  br label %merge
+
+bb2:
+  %or.2 = or i32 %x, %y
+  br label %merge
+
+bb3:
+  %and.3 = and i32 %x, %y
+  br label %merge
+
+merge:
+  %phi = phi i32 [ %or.1, %bb1 ], [ %or.2, %bb2 ], [ %and.3, %bb3 ]
+  %add = add i32 %phi, 1
+  ret i32 %add
+}
 
 !0 = !{i32 0, i32 2147483647}

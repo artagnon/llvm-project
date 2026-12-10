@@ -5822,8 +5822,8 @@ const SCEV *ScalarEvolution::createAddRecFromPHI(PHINode *PN) {
 // Try to match a control flow sequence that branches out at BI and merges back
 // at Merge into a "C ? LHS : RHS" select pattern.  Return true on a successful
 // match.
-static bool BrPHIToSelect(DominatorTree &DT, CondBrInst *BI, PHINode *Merge,
-                          Value *&C, Value *&LHS, Value *&RHS) {
+static bool BrPHIToSelect(const DominatorTree &DT, CondBrInst *BI,
+                          PHINode *Merge, Value *&C, Value *&LHS, Value *&RHS) {
   C = BI->getCondition();
 
   BasicBlockEdge LeftEdge(BI->getParent(), BI->getSuccessor(0));
@@ -5847,7 +5847,7 @@ static bool BrPHIToSelect(DominatorTree &DT, CondBrInst *BI, PHINode *Merge,
   return false;
 }
 
-static bool getOperandsForSelectLikePHI(DominatorTree &DT, PHINode *PN,
+static bool getOperandsForSelectLikePHI(const DominatorTree &DT, PHINode *PN,
                                         Value *&Cond, Value *&LHS,
                                         Value *&RHS) {
   auto IsReachable =
@@ -6458,28 +6458,17 @@ getRangeForUnknownRecurrence(const SCEVUnknown *U) {
   return FullSet;
 }
 
-// The goal of this function is to check if recursively visiting the operands
-// of this PHI might lead to an infinite loop. If we do see such a loop,
-// there's no good way to break it, so we avoid analyzing such cases.
-//
-// getRangeRef previously used a visited set to avoid infinite loops, but this
-// caused other issues: the result was dependent on the order of getRangeRef
-// calls, and the interaction with createSCEVIter could cause a stack overflow
-// in some cases (see issue #148253).
-//
-// FIXME: The way this is implemented is overly conservative; this checks
-// for a few obviously safe patterns, but anything that doesn't lead to
-// recursion is fine.
-static bool RangeRefPHIAllowedOperands(DominatorTree &DT, PHINode *PHI) {
+/// The goal of this function is to check if recursively visiting the operands
+/// of \p P might lead to an infinite loop. There is no good way to break such a
+/// loop, and interaction with getSCEVIter leads to stack overflows unless we
+/// forbid such phis entirely.
+static bool canVisitPhiOperandsRecursively(PHINode *P,
+                                           const SimplifyQuery &SQ) {
   Value *Cond = nullptr, *LHS = nullptr, *RHS = nullptr;
-  if (getOperandsForSelectLikePHI(DT, PHI, Cond, LHS, RHS))
-    return true;
-
-  if (all_of(PHI->operands(),
-             [&](Value *Operand) { return DT.dominates(Operand, PHI); }))
-    return true;
-
-  return false;
+  return simplifyInstruction(P, SQ) || getCommonInstForPHI(P) || !SQ.DT ||
+         getOperandsForSelectLikePHI(*SQ.DT, P, Cond, LHS, RHS) ||
+         all_of(P->operands(),
+                [&](Value *Op) { return SQ.DT->dominates(Op, P); });
 }
 
 const ConstantRange &
@@ -6538,7 +6527,8 @@ ScalarEvolution::getRangeRefIter(const SCEV *S,
     }
     // `SCEVUnknown`'s require special treatment.
     if (PHINode *P = dyn_cast<PHINode>(UnknownS->getValue())) {
-      if (!RangeRefPHIAllowedOperands(DT, P))
+      if (!canVisitPhiOperandsRecursively(
+              P, SimplifyQuery(getDataLayout(), &TLI, &DT, &AC)))
         continue;
       for (auto &Op : reverse(P->operands()))
         AddToWorklist(getSCEV(Op));
@@ -6881,7 +6871,8 @@ const ConstantRange &ScalarEvolution::getRangeRef(
         return getRangeRef(AR, SignHint, Depth + 1);
 
       // Make sure that we do not run over cycled Phis.
-      if (RangeRefPHIAllowedOperands(DT, Phi)) {
+      if (canVisitPhiOperandsRecursively(
+              Phi, SimplifyQuery(getDataLayout(), &TLI, &DT, &AC))) {
         ConstantRange RangeFromOps(BitWidth, /*isFullSet=*/false);
 
         for (const auto &Op : Phi->operands()) {
@@ -7660,12 +7651,12 @@ ScalarEvolution::getOperandsToCreate(Value *V, SmallVectorImpl<Value *> &Ops) {
     //
     // In addition to getNodeForPHI, also construct nodes which might be needed
     // by getRangeRef.
-    if (RangeRefPHIAllowedOperands(DT, cast<PHINode>(U))) {
-      for (Value *V : cast<PHINode>(U)->operands())
-        Ops.push_back(V);
+    {
+      if (canVisitPhiOperandsRecursively(
+              cast<PHINode>(U), SimplifyQuery(getDataLayout(), &TLI, &DT, &AC)))
+        append_range(Ops, cast<PHINode>(U)->operands());
       return nullptr;
     }
-    return nullptr;
 
   case Instruction::Select: {
     // Check if U is a select that can be simplified to a SCEVUnknown.

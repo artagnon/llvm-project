@@ -84,9 +84,9 @@ define i32 @identical_binops_three_preds(i8 %a, i8 %b, i32 %sel) {
 ; CHECK-NEXT:    %or.3 = or i32 %x, %y
 ; CHECK-NEXT:    --> %or.3 U: [0,256) S: [0,256)
 ; CHECK-NEXT:    %phi = phi i32 [ %or.1, %bb1 ], [ %or.2, %bb2 ], [ %or.3, %bb3 ]
-; CHECK-NEXT:    --> %phi U: [-256,256) S: [-256,256)
+; CHECK-NEXT:    --> %phi U: [0,256) S: [0,256)
 ; CHECK-NEXT:    %add = add i32 %phi, 1
-; CHECK-NEXT:    --> (1 + %phi)<nsw> U: [-255,257) S: [-255,257)
+; CHECK-NEXT:    --> (1 + %phi)<nuw><nsw> U: [1,257) S: [1,257)
 ; CHECK-NEXT:  Determining loop execution counts for: @identical_binops_three_preds
 ;
 entry:
@@ -127,9 +127,9 @@ define i32 @identical_binops_two_preds_not_select_like(i8 %a, i8 %b, i32 %sel) {
 ; CHECK-NEXT:    %or.2 = or i32 %x, %y
 ; CHECK-NEXT:    --> %or.2 U: [0,256) S: [0,256)
 ; CHECK-NEXT:    %phi = phi i32 [ %or.1, %bb1 ], [ %or.2, %bb2 ]
-; CHECK-NEXT:    --> %phi U: [-256,256) S: [-256,256)
+; CHECK-NEXT:    --> %phi U: [0,256) S: [0,256)
 ; CHECK-NEXT:    %add = add i32 %phi, 1
-; CHECK-NEXT:    --> (1 + %phi)<nsw> U: [-255,257) S: [-255,257)
+; CHECK-NEXT:    --> (1 + %phi)<nuw><nsw> U: [1,257) S: [1,257)
 ; CHECK-NEXT:  Determining loop execution counts for: @identical_binops_two_preds_not_select_like
 ;
 entry:
@@ -178,9 +178,9 @@ define void @identical_binops_in_loop(i8 %a, i8 %b, ptr %p, i32 %n) {
 ; CHECK-NEXT:    %or.3 = or i32 %x, %y
 ; CHECK-NEXT:    --> %or.3 U: [0,256) S: [0,256) Exits: <<Unknown>> LoopDispositions: { %loop: Variant }
 ; CHECK-NEXT:    %phi = phi i32 [ %or.1, %bb1 ], [ %or.2, %bb2 ], [ %or.3, %bb3 ]
-; CHECK-NEXT:    --> %phi U: [-256,256) S: [-256,256) Exits: <<Unknown>> LoopDispositions: { %loop: Variant }
+; CHECK-NEXT:    --> %phi U: [0,256) S: [0,256) Exits: <<Unknown>> LoopDispositions: { %loop: Variant }
 ; CHECK-NEXT:    %add = add i32 %phi, %iv
-; CHECK-NEXT:    --> ({0,+,1}<nuw><nsw><%loop> + %phi) U: [-256,-2147483393) S: [-256,-2147483393) Exits: <<Unknown>> LoopDispositions: { %loop: Variant }
+; CHECK-NEXT:    --> ({0,+,1}<nuw><nsw><%loop> + %phi) U: [0,-2147483393) S: [0,-2147483393) Exits: <<Unknown>> LoopDispositions: { %loop: Variant }
 ; CHECK-NEXT:    %iv.next = add nuw nsw i32 %iv, 1
 ; CHECK-NEXT:    --> {1,+,1}<nuw><nsw><%loop> U: [1,-2147483648) S: [1,-2147483648) Exits: %n LoopDispositions: { %loop: Computable }
 ; CHECK-NEXT:  Determining loop execution counts for: @identical_binops_in_loop

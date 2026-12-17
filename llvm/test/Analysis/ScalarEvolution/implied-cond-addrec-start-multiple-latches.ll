@@ -4,9 +4,9 @@
 define void @context_dominates_both_latches(i8 %s, i8 %n, i1 %c) {
 ; CHECK-LABEL: 'context_dominates_both_latches'
 ; CHECK-NEXT:  Determining loop execution counts for: @context_dominates_both_latches
-; CHECK-NEXT:  Loop %inner: backedge-taken count is (-1 + (-1 * %s) + ((1 + %s) smax %n))
+; CHECK-NEXT:  Loop %inner: backedge-taken count is (-1 + (-1 * %s) + %n)
 ; CHECK-NEXT:  Loop %inner: constant max backedge-taken count is i8 -1
-; CHECK-NEXT:  Loop %inner: symbolic max backedge-taken count is (-1 + (-1 * %s) + ((1 + %s) smax %n))
+; CHECK-NEXT:  Loop %inner: symbolic max backedge-taken count is (-1 + (-1 * %s) + %n)
 ; CHECK-NEXT:  Loop %inner: Trip multiple is 1
 ; CHECK-NEXT:  Loop %header: <multiple exits> Unpredictable backedge-taken count.
 ; CHECK-NEXT:    exit count for header: ***COULDNOTCOMPUTE***
@@ -48,9 +48,9 @@ exit:
 define void @context_dominates_both_latches_swapped(i8 %s, i8 %n, i1 %c) {
 ; CHECK-LABEL: 'context_dominates_both_latches_swapped'
 ; CHECK-NEXT:  Determining loop execution counts for: @context_dominates_both_latches_swapped
-; CHECK-NEXT:  Loop %inner: backedge-taken count is (-1 + (-1 * %s) + ((1 + %s) smax %n))
+; CHECK-NEXT:  Loop %inner: backedge-taken count is (-1 + (-1 * %s) + %n)
 ; CHECK-NEXT:  Loop %inner: constant max backedge-taken count is i8 -1
-; CHECK-NEXT:  Loop %inner: symbolic max backedge-taken count is (-1 + (-1 * %s) + ((1 + %s) smax %n))
+; CHECK-NEXT:  Loop %inner: symbolic max backedge-taken count is (-1 + (-1 * %s) + %n)
 ; CHECK-NEXT:  Loop %inner: Trip multiple is 1
 ; CHECK-NEXT:  Loop %header: <multiple exits> Unpredictable backedge-taken count.
 ; CHECK-NEXT:    exit count for header: ***COULDNOTCOMPUTE***
